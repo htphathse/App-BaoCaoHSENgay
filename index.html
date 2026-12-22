@@ -12,6 +12,7 @@ body.rong .khung{max-width:980px}
 .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.kpi button{padding:8px 2px;font-size:13px;font-weight:600;border-width:1.5px;border-color:var(--ln);color:#374151;line-height:1.25}.kpi b{display:block;font-size:26px;color:var(--nv)}.kpi .d b{color:var(--rd)}.kpi .x b{color:var(--gr)}.kpi button.on{border-color:var(--nv);background:var(--bg)}
 .dsth{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}.dsth .kt{display:flex;flex-direction:column}.dsth .kt>*{width:100%}.dsth .kt p{text-wrap:balance}.dsth .nutanh{margin-top:auto!important;padding-top:8px}.dsth .kt{margin:0}.dsth .kt.tre,.dsth .kt.chua{border-left-color:var(--rd)}
 .dsth .d1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.nhan{flex:none;font-size:12.5px;font-weight:700;border-radius:20px;padding:3px 10px;background:var(--bg);color:#374151}.nhan.dung{background:#e8f5ec;color:var(--gr)}.nhan.tre,.nhan.chua{background:#fdeeee;color:var(--rd)}
+.c.mo2{background:#c3c9d6;border-color:#c3c9d6;color:#374151}
 .dsda{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.dsda button{border-width:1.5px;border-color:#9aa7c0;font-size:14.5px;min-height:54px;line-height:1.25}.dsda button.on{background:var(--nv);color:#fff;border-color:var(--nv)}
 #bar{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:34px;background:#fff3c4;padding:6px 14px;font-size:14px;line-height:1.25}#han{color:#6b4e00;font-weight:600}#han.tre{color:var(--rd)}#luu{color:#4b5563;text-align:right;font-size:13px}
 nav{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:3px solid var(--rd);padding:10px 6px 8px}
@@ -309,7 +310,13 @@ function thieuCau(i){
   if(i===0&&!B.nguoi.trim())return 'Bạn ghi tên Trưởng Nhóm An Toàn trước nhé.';
   if(tach(c).join('').length<3)return i===4?'Bạn trả lời câu này trước nhé. Không có gì khác thì ghi "Không có".':'Bạn trả lời xong câu này mới qua được câu sau.';
   if(i===0&&!/\d/.test(c)&&!tach(c).some(w=>SO[w]||/^(tram|chuc|nghin|ngan)$/.test(w)))return 'Bạn nêu rõ tổng số người hôm nay, ví dụ: 71 người.';
+  // Câu 1 hỏi hai ý: phải nêu cả máy móc (hoặc nói không có, như hôm qua)
+  if(i===0&&!CO_MAY.test(c.normalize('NFC')))return 'Còn thiếu máy móc. Bạn kể máy móc đang ở công trường, không có thì ghi "không có máy móc".';
+  if(i>0&&i<4&&c.split(/\s+/).length<[0,4,2,2][i])return ['','Bạn nêu rõ làm gì, ở đâu, đội nào.','Bạn nêu rõ việc nguy hiểm và vì sao.','Bạn nêu rõ biện pháp kiểm soát đang làm.'][i];
   return ''}
+const CO_MAY=/xe|máy|cẩu|cần trục|cầu trục|cổng trục|vận thăng|sàn treo|gondola|thiết bị|mmtb|không có|như (hôm|ngày|cũ)|giống (hôm|ngày)|may moc|khong co/i;
+document.addEventListener('input',()=>{if(B&&!V.chon&&V.buoc===1&&V.cau<5)mauNut()});
+function mauNut(){const n=$('tiep');if(n)n.classList.toggle('mo2',!!thieuCau(V.cau))}
 function quaCau(){const i=V.cau,l=thieuCau(i);if(l){const e=$('nhac');e.textContent=l;e.hidden=false;(i===0&&!B.nguoi.trim()?document.querySelector('.g2 input'):$('tl')).focus();e.scrollIntoView({block:'center'});return}
   dungNghe();henXep(50);V.cau++;ve();scrollTo(0,0)}
 function veB1(){
@@ -327,7 +334,7 @@ function veB1(){
     i===0&&t?el('div',{className:'tb'},'Báo cáo ngày '+dmy(t.ngay)+': ',el('b',{textContent:t.nhanSu+' người, '+(t.mmtb.map(x=>x.ten.toLowerCase()+' '+x.sl).join(', ')||'không có máy móc lớn')}),el('br'),nut('Giữ như hôm trước',()=>{B.nhanSu=t.nhanSu;B.mmtb=t.mmtb.map(x=>({...x}));B.cau[0]='Hôm nay '+t.nhanSu+' người, '+(t.mmtb.map(x=>x.sl+' '+x.ten.toLowerCase()+(x.tt?' ('+x.tt+')':'')).join(', ')||'không có máy móc lớn')+'.';$('tl').value=B.cau[0];doi();quaCau()},'nho'),' Hoặc chỉ nói phần thay đổi.'):'',
     mic,mt,ta,el('div',{id:'tt',className:'tb '+(V.ttLoi?'d':'x'),textContent:V.tt,hidden:!V.tt}),V.loiMo&&!V.duAn.length?el('div',{className:'tb d',textContent:'Chưa nối được Drive: '+V.loiMo+'. Bạn vẫn làm tiếp được, app giữ trên máy.'}):'');
   veNhacMN();
-  $('f').replaceChildren(...[i>0&&nut('Câu trước',()=>{dungNghe();V.cau--;ve()}),nut(i<4?'Câu tiếp theo':'Xem kế hoạch',quaCau,'c')].filter(Boolean))}
+  $('f').replaceChildren(...[i>0&&nut('Câu trước',()=>{dungNghe();V.cau--;ve()}),nut(i<4?'Câu tiếp theo':'Xem kế hoạch',quaCau,'c')].filter(Boolean));$('f').lastChild.id='tiep';mauNut()}
 
 function dongMay(x,i){const tag=el('span',{className:'yc',textContent:'YCNN',hidden:!YCNN.test(x.ten)}),n=el('input',{className:'n',type:'number',inputMode:'numeric',min:0,value:x.sl,ariaLabel:'Số lượng'});
   const dat=v=>{x.sl=Math.max(0,Math.round(+v||0));n.value=x.sl;B.sua=true;$('tm').textContent=tongMay();doi()};n.onchange=()=>dat(n.value);
