@@ -320,7 +320,7 @@ const HUONG_DAN_ = [
   '   Mỗi loại một phần tử, sl là số nguyên, tinhTrang chỉ ghi khi người lập nói (ví dụ "1 xe hư").',
   '   homQua là số liệu ngày trước. Nếu người lập chỉ nói phần thay đổi (ví dụ "thêm một xe lu", "xe đào đã ra", "như hôm qua") thì áp dụng thay đổi đó vào homQua. Nếu họ liệt kê mới thì bỏ qua homQua.',
   '5. Mỗi công việc là một phần tử của hangMuc. doi là tên NTP (nhà thầu phụ) hoặc ĐTC (đội thi công) thực hiện, ghi đúng như người lập nói. Trong đó moiNguy là mảng: MỖI mối nguy là một phần tử riêng, không gộp.',
-  '   lamGi (câu 2) liệt kê MỌI công việc thi công trong ngày: ghi đủ từng việc, không bỏ, không gộp, kể cả việc không nguy hiểm. viecNguyHiemNhat (câu 3) chỉ nói việc nguy hiểm: gắn mối nguy vào đúng công việc đã nêu ở câu 2. Công việc không được nêu mối nguy thì moiNguy là mảng rỗng, không tự thêm và không hỏi lại về mối nguy của việc đó.',
+  '   lamGi (câu 2) liệt kê MỌI công việc thi công trong ngày: ghi đủ từng việc, không bỏ, không gộp, kể cả việc không nguy hiểm. moiNguyCanKiemSoat (câu 3) kể các mối nguy: ghi đủ từng mối nguy và gắn vào đúng công việc đã nêu ở câu 2. Công việc không được nêu mối nguy thì moiNguy là mảng rỗng, không tự thêm và không hỏi lại về mối nguy của việc đó.',
   '   bienPhap của mối nguy nào chỉ ghi biện pháp người lập đã nói để kiểm soát ĐÚNG mối nguy đó. Không có thì để chuỗi rỗng, không lấy biện pháp của mối nguy khác điền vào.',
   '   ruiRo: hậu quả có thể xảy ra từ mối nguy, tối đa 6 từ (ví dụ "Ngã cao", "Điện giật", "Vật rơi trúng người"). Đây là ô DUY NHẤT được suy ra khi người lập không nói. Không ghi mức độ cao, thấp.',
   '   Việc phục vụ thi công (ví dụ tưới nước khi lu đường) không phải biện pháp an toàn, trừ khi người lập nói vậy.',
@@ -347,7 +347,7 @@ const SCHEMA_ = {
 function xepForm_(d, lan) {
   const cat = (s, n) => String(s || '').slice(0, n), c = (d && d.cau) || [], hq = d && d.homQua;
   const vao = {
-    homNay: { nhanSuVaMay: cat(c[0], 3000), lamGi: cat(c[1], 3000), viecNguyHiemNhat: cat(c[2], 3000), bienPhapKiemSoat: cat(c[3], 3000), khacVaCanHoTro: cat(c[4], 3000) },
+    homNay: { nhanSuVaMay: cat(c[0], 3000), lamGi: cat(c[1], 3000), moiNguyCanKiemSoat: cat(c[2], 3000), bienPhapKiemSoat: cat(c[3], 3000), khacVaCanHoTro: cat(c[4], 3000) },
     traLoiThem: ((d && d.traLoiThem) || []).slice(0, 12).map(x => ({ hoi: cat(x.hoi, 300), dap: cat(x.dap, 1000) })),
     homQua: hq ? { nhanSu: Number(hq.nhanSu) || 0, mmtb: (hq.mmtb || []).slice(0, 30).map(x => ({ ten: cat(x.ten, 60), sl: Number(x.sl) || 0 })) } : null
   };
@@ -451,8 +451,8 @@ const HTML_ = [
 "const CFG=\"%%CAUHINH%%\";",
 "const API=''; // để trống khi chạy trong Apps Script; đặt link /exec khi giao diện nằm ở nơi khác",
 "const $=id=>document.getElementById(id);",
-"const CAU=['Hôm nay có tổng bao nhiêu người? Có những máy móc nào đang ở công trường?','Hôm nay làm gì, ở đâu, NTP/ĐTC nào thực hiện?','Việc nào nguy hiểm nhất, vì sao?','Biện pháp kiểm soát của dự án là gì?','Có gì khác hôm qua, cần PAT hỗ trợ gì?'];",
-"const GOI=['Ví dụ: 71 người, một cẩu tháp, hai xe lu, một xe đào. Chỉ kể máy móc lớn.','Kể hết các công việc trong ngày, chưa cần nói nguy hiểm. Ví dụ: NTP Điền Thịnh Phát lắp cốp pha sàn hầm B1; ĐTC cơ giới lu đường cổng số 1; NTP điện đi ống tầng 3.','Trong các việc ở câu 2, chọn việc nguy hiểm nhất. Kể chỗ nào, nguy hiểm ra sao.','Nói biện pháp cho từng mối nguy.','Không có gì thì nói \"không có\".'];",
+"const CAU=['Hôm nay có tổng bao nhiêu người? Có những máy móc nào đang ở công trường?','Hôm nay làm gì, ở đâu, NTP/ĐTC nào thực hiện?','Các mối nguy cần kiểm soát là gì?','Biện pháp kiểm soát của dự án là gì?','Có gì khác hôm qua, cần PAT hỗ trợ gì?'];",
+"const GOI=['Ví dụ: 71 người, một cẩu tháp, hai xe lu, một xe đào. Chỉ kể máy móc lớn.','Kể hết các công việc trong ngày, chưa cần nói nguy hiểm. Ví dụ: NTP Điền Thịnh Phát lắp cốp pha sàn hầm B1; ĐTC cơ giới lu đường cổng số 1; NTP điện đi ống tầng 3.','Kể từng mối nguy của các công việc ở câu 2. Ví dụ: mép sàn trục A chưa có lan can; xe lu lùi gần người đi bộ; dây điện nằm dưới nước.','Nói biện pháp cho từng mối nguy.','Không có gì thì nói \"không có\".'];",
 "const TIET=['Nắng','Nhiều mây','Mưa nhỏ','Mưa lớn','Gió mạnh'],YCNN=/cẩu|cần trục|cầu trục|cổng trục|vận thăng|ép cọc|đóng cọc|khoan cọc|sàn treo/i;",
 "const p2=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),hm=d=>p2(d.getHours())+':'+p2(d.getMinutes()),dmy=s=>s.split('-').reverse().join('/');",
 "const THU=['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'],ma=()=>(Math.random().toString(36).slice(2)+'000000').slice(0,8);",
@@ -698,7 +698,7 @@ const HTML_ = [
 "  if(i===0&&!/\\d/.test(c)&&!tach(c).some(w=>SO[w]||/^(tram|chuc|nghin|ngan)$/.test(w)))return 'Bạn nêu rõ tổng số người hôm nay, ví dụ: 71 người.';",
 "  // Câu 1 hỏi hai ý: phải nêu cả máy móc (hoặc nói không có, như hôm qua)",
 "  if(i===0&&!CO_MAY.test(c.normalize('NFC')))return 'Còn thiếu máy móc. Bạn kể máy móc đang ở công trường, không có thì ghi \"không có máy móc\".';",
-"  if(i>0&&i<4&&c.split(/\\s+/).length<[0,4,2,2][i])return ['','Bạn nêu rõ làm gì, ở đâu, NTP/ĐTC nào thực hiện.','Bạn nêu rõ việc nguy hiểm và vì sao.','Bạn nêu rõ biện pháp kiểm soát đang làm.'][i];",
+"  if(i>0&&i<4&&c.split(/\\s+/).length<[0,4,2,2][i])return ['','Bạn nêu rõ làm gì, ở đâu, NTP/ĐTC nào thực hiện.','Bạn nêu rõ các mối nguy cần kiểm soát.','Bạn nêu rõ biện pháp kiểm soát đang làm.'][i];",
 "  return ''}",
 "const CO_MAY=/xe|máy|cẩu|cần trục|cầu trục|cổng trục|vận thăng|sàn treo|gondola|thiết bị|mmtb|không có|như (hôm|ngày|cũ)|giống (hôm|ngày)|may moc|khong co/i;",
 "document.addEventListener('input',()=>{if(B&&!V.chon&&V.buoc===1&&V.cau<5)mauNut()});",
@@ -790,7 +790,7 @@ const HTML_ = [
 "function thieu(){const t=[];if(!B.luuKH)t.push('kế hoạch chưa lưu (Bước 1)');if(!B.nguoi.trim())t.push('tên Trưởng Nhóm An Toàn (Bước 1, bấm Sửa lời kể)');if(!B.nhanSu)t.push('tổng nhân sự');if(!B.hm.some(h=>h.ten.trim()))t.push('ít nhất 1 hạng mục');return t}",
 "function luuY(){const n=[],bp=tatMN().filter(x=>!x.m.bienPhap.trim()).map(x=>x.m.ten),ca=khuVuc().filter(k=>!k.anh.length).map(k=>k.ten);",
 "  if(V.dangCho)n.push('AI chưa xếp xong lời kể mới nhất');if(bp.length)n.push('Chưa có biện pháp: '+bp.join('; '));",
-"  if(!B.hm.some(h=>h.moiNguy.some(m=>m.ten.trim())))n.push('Chưa nêu việc nguy hiểm nào');",
+"  if(!B.hm.some(h=>h.moiNguy.some(m=>m.ten.trim())))n.push('Chưa nêu mối nguy nào');",
 "  if(!tenGS())n.push('Chưa có tên Giám sát An toàn (Bước 2)');if(ca.length)n.push('Chưa có ảnh: '+ca.join('; '));if(B.anh.some(a=>a.gio&&a.gio.slice(0,10)!==B.ngay))n.push('Có ảnh chụp khác ngày báo cáo');if(B.anh.some(a=>!ANH[a.id]))n.push('Có ảnh chưa tải về máy này');return n}",
 "function veB3(){",
 "  const t=thieu(),n=luuY(),kq=el('div',{id:'kq'}),x=V.xuat;",
@@ -842,7 +842,7 @@ const HTML_ = [
 "        if(n%2)r(M,y,w,H,BG);f(700,20);t(n+1,M+D[0]/2,y+H/2+7,NV,'center');let q=M+D[0];O.forEach((o,i)=>{f(o.b,20);o.L.forEach((l,j)=>t(l,q+14,y+(H-o.L.length*28)/2+21+j*28,o.s?DEN:RD));q+=D[i+1]});y+=H;r(M,y-1,w,1,LN)});",
 "      if(that){g.strokeStyle=LN;g.lineWidth=1;let q=M;D.slice(0,3).forEach(d=>{q+=d;g.beginPath();g.moveTo(q,yc);g.lineTo(q,y);g.stroke()});g.strokeStyle=NV;g.lineWidth=2;g.strokeRect(M+1,yb+1,w-2,y-yb-1)}}",
 "    h2('MỐI NGUY VÀ BIỆN PHÁP KIỂM SOÁT');const y0=y,C=[.34,.22,.44].map(k=>k*w);r(M,y,w,46,NV);f(700,20);let x=M;['Mối nguy','Rủi ro','Biện pháp kiểm soát'].forEach((s,i)=>{t(s,x+14,y+31,'#fff');x+=C[i]});y+=46;",
-"    const ngh=viec.filter(h=>h.moiNguy.some(m=>m.ten.trim()||m.bienPhap.trim()));(ngh.length?ngh:[{ten:'Chưa nêu việc nguy hiểm',moiNguy:[]}]).forEach(h=>{",
+"    const ngh=viec.filter(h=>h.moiNguy.some(m=>m.ten.trim()||m.bienPhap.trim()));(ngh.length?ngh:[{ten:'Chưa nêu mối nguy',moiNguy:[]}]).forEach(h=>{",
 "      f(700,20);const a=ngat((ngh.length?viec.indexOf(h)+1+'. ':'')+(h.ten.trim()||'Chưa nêu công việc'),w-28),Hh=a.length*28+16;",
 "      r(M,y,w,Hh,'#dfe6f3');let yy=y+8;f(700,20);a.forEach(s=>{t(s,M+14,yy+21,NV);yy+=28});y+=Hh;const y1=y;",
 "      const ds=h.moiNguy.filter(m=>m.ten.trim()||m.bienPhap.trim());(ds.length?ds:[mnMoi()]).forEach(m=>{",
