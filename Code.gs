@@ -68,14 +68,6 @@ function kiemPin_(da, pin) {
   throw loi('Mã PIN không đúng');
 }
 function taoPin_(n) { let s = String(1 + Math.floor(Math.random() * 9)); while (s.length < n) s += Math.floor(Math.random() * 10); return s; }
-// Mã 4 số dễ nhớ kiểu 2727, 5588, 3993; không trùng mã dự án khác
-function pinDe_(co) {
-  for (;;) {
-    const a = 1 + Math.floor(Math.random() * 9), b = Math.floor(Math.random() * 10);
-    const p = [[a, b, a, b], [a, a, b, b], [a, b, b, a]][Math.floor(Math.random() * 3)].join('');
-    if (a !== b && co.indexOf(p) < 0) return p;
-  }
-}
 function pinHSE_() {
   const sh = tab_('PhongHSE', ['PIN phòng HSE (mở mọi dự án)']), v = sh.getLastRow() < 2 ? '' : String(sh.getRange(2, 1, 1, 1).getValues()[0][0]).trim();
   if (v) return v;
@@ -105,7 +97,7 @@ function duAn_() {
     const lock = LockService.getScriptLock(); lock.waitLock(15000);
     try {
       ds = doc();
-      ds.forEach(x => { if (x.ten && !x.pin) { x.pin = pinDe_(ds.map(y => y.pin)); sh.getRange(x.dong, 2, 1, 1).setNumberFormat('@').setValues([[x.pin]]); } });
+      ds.forEach(x => { if (x.ten && !x.pin) { x.pin = taoPin_(6); sh.getRange(x.dong, 2, 1, 1).setNumberFormat('@').setValues([[x.pin]]); } });
     } finally { lock.releaseLock(); }
   }
   return ds.filter(x => x.ten);
