@@ -6,15 +6,16 @@ const TZ = 'Asia/Ho_Chi_Minh';
 const MODELS_ = 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash';
 const BC_COLS = ['Khoa', 'DuAn', 'Ngay', 'TruongNhomAT', 'ThoiTiet', 'NhanSu', 'TongMMTB', 'MMTB', 'LuuKeHoach', 'XuatLanDau', 'XuatCuoi', 'DungHan',
   'SoMoiNguy', 'ChuaCoBienPhap', 'SoAnh', 'CanPATPhoiHop', 'LoiKe', 'AnhBaoCao', 'PhienBan', 'DuLieu', 'GSAT'];
+const DA_COLS = ['DuAn', 'PIN'];
 const MN_COLS = ['Khoa', 'DuAn', 'Ngay', 'HangMuc', 'KhuVuc', 'Doi', 'MoiNguy', 'RuiRo', 'BienPhap'];
 
 // ===== Cài đặt =====
 function caiDat() {
   if (!P.getProperty('FOLDER_ID')) P.setProperty('FOLDER_ID', DriveApp.createFolder('BC HSE NGAY - Anh').getId());
   if (!P.getProperty('SHEET_ID')) P.setProperty('SHEET_ID', SpreadsheetApp.create('BC HSE NGAY - Du lieu').getId());
-  const da = tab_('DuAn', ['DuAn']);
+  const da = tab_('DuAn', DA_COLS);
   if (da.getLastRow() < 2) da.getRange(2, 1, 2, 1).setValues([['Genco3'], ['DEMO']]);
-  tab_('BaoCao', BC_COLS); tab_('MoiNguy', MN_COLS);
+  tab_('BaoCao', BC_COLS); tab_('MoiNguy', MN_COLS); duAn_(); pinHSE_();
   Logger.log('Sheet dữ liệu: https://docs.google.com/spreadsheets/d/' + P.getProperty('SHEET_ID'));
   Logger.log('Thư mục ảnh: https://drive.google.com/drive/folders/' + P.getProperty('FOLDER_ID'));
   Logger.log(P.getProperty('GEMINI_KEY') ? 'Đã có GEMINI_KEY' : 'CHƯA có GEMINI_KEY trong Thuộc tính tập lệnh');
@@ -39,7 +40,39 @@ function tab_(ten, cot) {
 }
 
 // ===== Trang web và API =====
-const API_ = { khoiDau: khoiDau, luu: luu, luuAnh: luuAnh, layAnh: layAnh, xuat: xuat, xepForm: xepForm };
+// Chỉ goiApi, doGet, doPost, caiDat gọi được từ bên ngoài (tên hàm có dấu _ ở cuối thì không). goiApi luôn kiểm mã PIN trước.
+const API_ = { khoiDau: khoiDau_, luu: luu_, luuAnh: luuAnh_, layAnh: layAnh_, xuat: xuat_, xepForm: xepForm_ };
+// q = {ham, ts:[...], da, pin}
+function goiApi(q) {
+  try {
+    if (!q || !Object.prototype.hasOwnProperty.call(API_, q.ham)) throw new Error('Không có chức năng này');
+    const ts = q.ts || [];
+    if (q.ham === 'khoiDau' && !ts[0]) return { ok: true, kq: { duAn: duAn_().map(x => x.ten) } }; // danh sách tên để chọn, không kèm dữ liệu
+    const da = q.ham === 'xepForm' ? q.da : ts[0], hse = kiemPin_(da, q.pin), kq = API_[q.ham].apply(null, ts);
+    if (q.ham === 'khoiDau') kq.hse = hse;
+    return { ok: true, kq: kq };
+  } catch (err) { return { ok: false, loi: err.message, ma: err.ma || '' }; }
+}
+// Đúng PIN dự án trả về false, đúng PIN phòng HSE trả về true (mở mọi dự án). Sai 10 lần thì khóa dự án đó 15 phút.
+function kiemPin_(da, pin) {
+  const loi = t => { const e = new Error(t); e.ma = 'PIN'; return e; };
+  const o = duAn_().filter(x => x.ten === da)[0];
+  if (!o) throw new Error('Dự án "' + String(da).slice(0, 60) + '" chưa có trong danh sách');
+  pin = String(pin || '').trim();
+  if (!pin) throw loi('Bạn nhập mã PIN của dự án');
+  const c = CacheService.getScriptCache(), k = 'sai|' + da, sai = Number(c.get(k)) || 0;
+  if (sai >= 10) throw loi('Nhập sai quá nhiều lần. Bạn thử lại sau 15 phút.');
+  if (pin === o.pin) return false;
+  if (pin === pinHSE_()) return true;
+  c.put(k, String(sai + 1), 900);
+  throw loi('Mã PIN không đúng');
+}
+function taoPin_(n) { let s = String(1 + Math.floor(Math.random() * 9)); while (s.length < n) s += Math.floor(Math.random() * 10); return s; }
+function pinHSE_() {
+  const sh = tab_('PhongHSE', ['PIN phòng HSE (mở mọi dự án)']), v = sh.getLastRow() < 2 ? '' : String(sh.getRange(2, 1, 1, 1).getValues()[0][0]).trim();
+  if (v) return v;
+  const p = taoPin_(8); sh.getRange(2, 1, 1, 1).setNumberFormat('@').setValues([[p]]); return p;
+}
 function doGet(e) {
   const da = String((e && e.parameter && e.parameter.da) || '');
   const cfg = JSON.stringify({ da: da }).replace(/</g, '\\u003c');
@@ -49,21 +82,27 @@ function doGet(e) {
 // Dùng khi giao diện đặt ở nơi khác (ví dụ GitHub Pages). Thân yêu cầu: {"ham":"luu","ts":[...]}
 function doPost(e) {
   let o;
-  try {
-    const d = JSON.parse(e.postData.contents);
-    if (!Object.prototype.hasOwnProperty.call(API_, d.ham)) throw new Error('Không có chức năng này');
-    o = { ok: true, kq: API_[d.ham].apply(null, d.ts || []) };
-  } catch (err) { o = { ok: false, loi: err.message }; }
+  try { o = goiApi(JSON.parse(e.postData.contents)); } catch (err) { o = { ok: false, loi: 'Yêu cầu không hợp lệ' }; }
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
 // ===== Dữ liệu =====
+// Tab DuAn: cột A tên dự án, cột B mã PIN. Dự án mới chưa có PIN thì tự tạo.
 function duAn_() {
-  const sh = tab_('DuAn', ['DuAn']), n = sh.getLastRow() - 1;
-  return n < 1 ? [] : sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean);
+  const sh = tab_('DuAn', DA_COLS), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const doc = () => sh.getRange(2, 1, n, 2).getValues().map((r, i) => ({ dong: i + 2, ten: String(r[0]).trim(), pin: String(r[1]).trim() }));
+  let ds = doc();
+  if (ds.some(x => x.ten && !x.pin)) {
+    const lock = LockService.getScriptLock(); lock.waitLock(15000);
+    try {
+      ds = doc();
+      ds.forEach(x => { if (x.ten && !x.pin) { x.pin = taoPin_(6); sh.getRange(x.dong, 2, 1, 1).setNumberFormat('@').setValues([[x.pin]]); } });
+    } finally { lock.releaseLock(); }
+  }
+  return ds.filter(x => x.ten);
 }
 function kiem_(da, ngay) {
-  if (duAn_().indexOf(da) < 0) throw new Error('Dự án "' + String(da).slice(0, 60) + '" chưa có trong tab DuAn');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ngay))) throw new Error('Ngày báo cáo không hợp lệ');
   return da + '|' + ngay;
 }
@@ -74,10 +113,8 @@ function docBC_(sh) {
 function chu_(s, n) { s = String(s === null || s === undefined ? '' : s).slice(0, n || 2000); return /^[=+\-@]/.test(s) ? "'" + s : s; } // chặn chữ bị hiểu thành công thức
 function gio_(t) { return Utilities.formatDate(t, TZ, 'yyyy-MM-dd HH:mm'); }
 
-function khoiDau(da, ngay) {
-  const ds = duAn_();
-  if (!da) return { duAn: ds };
-  const khoa = kiem_(da, ngay), rows = docBC_(tab_('BaoCao', BC_COLS)).filter(r => String(r.DuAn) === da);
+function khoiDau_(da, ngay) {
+  const ds = duAn_().map(x => x.ten), khoa = kiem_(da, ngay), rows = docBC_(tab_('BaoCao', BC_COLS)).filter(r => String(r.DuAn) === da);
   const nay = rows.filter(r => r.Khoa === khoa)[0];
   const cu = rows.filter(r => String(r.Ngay) < ngay && r.LuuKeHoach).sort((a, b) => String(a.Ngay) < String(b.Ngay) ? 1 : -1)[0];
   let truoc = null;
@@ -86,7 +123,7 @@ function khoiDau(da, ngay) {
 }
 
 // ver = phiên bản máy này đang giữ. Khác bản trên Drive nghĩa là máy khác vừa lưu: trả về bản đó, không ghi đè.
-function luu(da, ngay, d, ver, linkAnh) {
+function luu_(da, ngay, d, ver, linkAnh) {
   const khoa = kiem_(da, ngay), json = JSON.stringify(d);
   if (json.length > 45000) throw new Error('Báo cáo quá dài, hãy rút gọn lời kể');
   const lock = LockService.getScriptLock(); lock.waitLock(15000);
@@ -138,16 +175,16 @@ function ghiAnh_(da, ngay, ten, dataUrl) {
   } finally { lock.releaseLock(); }
 }
 function tenAnh_(id) { if (!/^[a-z0-9]{6,20}$/.test(String(id))) throw new Error('Mã ảnh không hợp lệ'); return 'anh_' + id + '.jpg'; }
-function luuAnh(da, ngay, id, dataUrl) { kiem_(da, ngay); ghiAnh_(da, ngay, tenAnh_(id), dataUrl); return true; }
-function layAnh(da, ngay, id) {
+function luuAnh_(da, ngay, id, dataUrl) { kiem_(da, ngay); ghiAnh_(da, ngay, tenAnh_(id), dataUrl); return true; }
+function layAnh_(da, ngay, id) {
   kiem_(da, ngay);
   const it = thuMuc_(da, ngay).getFilesByName(tenAnh_(id)); // chỉ tìm trong thư mục của ngày đó, không nhận ID file từ bên ngoài
   return it.hasNext() ? 'data:image/jpeg;base64,' + Utilities.base64Encode(it.next().getBlob().getBytes()) : null;
 }
-function xuat(da, ngay, d, ver, dataUrl) {
+function xuat_(da, ngay, d, ver, dataUrl) {
   kiem_(da, ngay);
   const f = ghiAnh_(da, ngay, 'BaoCaoHSENgay_' + da.replace(/[^\p{L}\p{N}]+/gu, '') + '_' + ngay.replace(/-/g, '') + '.jpg', dataUrl);
-  return luu(da, ngay, d, ver, f.getUrl());
+  return luu_(da, ngay, d, ver, f.getUrl());
 }
 
 // ===== AI Gemini xếp lời kể vào kế hoạch =====
@@ -184,7 +221,7 @@ const SCHEMA_ = {
 };
 // d = {cau:[5 câu], traLoiThem:[{hoi,dap}], homQua:{nhanSu,mmtb}}. lan = lần gọi thứ mấy: mỗi lần một model,
 // trang web tự gọi lần tiếp khi lần trước chậm hoặc lỗi.
-function xepForm(d, lan) {
+function xepForm_(d, lan) {
   const cat = (s, n) => String(s || '').slice(0, n), c = (d && d.cau) || [], hq = d && d.homQua;
   const vao = {
     homNay: { nhanSuVaMay: cat(c[0], 3000), lamGi: cat(c[1], 3000), viecNguyHiemNhat: cat(c[2], 3000), bienPhapKiemSoat: cat(c[3], 3000), khacVaCanHoTro: cat(c[4], 3000) },
@@ -307,13 +344,16 @@ const HTML_ = [
 "// Bản nháp trên máy: IndexedDB (chứa được ảnh), hỏng thì chỉ giữ trong bộ nhớ",
 "const DB=new Promise(r=>{try{const q=indexedDB.open('bchse',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});",
 "async function db(k,v){const d=await DB;if(!d)return null;return new Promise(r=>{const t=d.transaction('k',v===undefined?'readonly':'readwrite').objectStore('k'),q=v===undefined?t.get(k):t.put(v,k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}",
-"const khoaB=()=>B.da+'|'+B.ngay;",
+"const khoaB=()=>B?B.da+'|'+B.ngay:'';",
 "",
 "// ===== Gọi máy chủ: trong Apps Script hoặc qua API =====",
-"function goi(ham,...ts){return new Promise((ok,loi)=>{",
-"  if(window.google&&google.script&&google.script.run)return google.script.run.withSuccessHandler(ok).withFailureHandler(e=>loi(new Error(String(e.message||e).replace(/^Error: /,''))))[ham](...ts);",
-"  if(!API)return loi(new Error('Trang chưa nối máy chủ'));",
-"  fetch(API,{method:'POST',body:JSON.stringify({ham,ts})}).then(r=>r.json()).then(o=>o.ok?ok(o.kq):loi(new Error(o.loi)),()=>loi(new Error('Mất kết nối')))})}",
+"const PIN={};// mã PIN nhớ trên máy: theo dự án, hoặc 'HSE' mở mọi dự án",
+"const pinCua=da=>PIN[da]||nhoG('pin|'+da)||PIN.HSE||nhoG('pin|HSE')||'',nhoPin=(k,v)=>{PIN[k]=v;nhoG('pin|'+k,v)};",
+"async function goi(ham,...ts){",
+"  const da=ham==='xepForm'?B.da:ts[0],q={ham,ts,da,pin:da?pinCua(da):''};let o;",
+"  if(window.google&&google.script&&google.script.run)o=await new Promise((ok,loi)=>google.script.run.withSuccessHandler(ok).withFailureHandler(e=>loi(new Error(String(e.message||e).replace(/^Error: /,'')))).goiApi(q));",
+"  else{if(!API)throw new Error('Trang chưa nối máy chủ');try{o=await (await fetch(API,{method:'POST',body:JSON.stringify(q)})).json()}catch(e){throw new Error('Mất kết nối')}}",
+"  if(o.ok)return o.kq;const e=new Error(o.loi);e.pin=o.ma==='PIN';throw e}",
 "",
 "// ===== Lưu: máy trước (ngay), Drive sau (gộp vài giây) =====",
 "let henM,henD,dangLuu=null;",
@@ -331,7 +371,8 @@ const HTML_ = [
 "      if(khoaB()!==k)return;",
 "      if(r.lech){baoLech(r);throw new Error('Máy khác vừa sửa')}",
 "      V.ver=r.ver;V.goc=goiDi;V.luc=r.luc;if(r.xuatDau)B.xuatDau=r.xuatDau;V.ban=JSON.stringify({...B,xuatDau:0})!==JSON.stringify({...JSON.parse(goiDi),xuatDau:0});luuMay();if(loiAnh&&!anhBC)throw loiAnh;baoLuu();if(V.ban||loiAnh)doi();return true;",
-"    }catch(e){baoLuu(e.message==='Máy khác vừa sửa'?e.message:'Chưa lên Drive, sẽ thử lại',true);V.loiLuu=e.message;if($('lech').hidden)henD=setTimeout(()=>luuDrive(),30000);return false}};",
+"    }catch(e){if(e.pin&&khoaB()===k){V.loiLuu=e.message;luuMay();nhapPin(B.da,B.ngay,e.message);return false}",
+"    baoLuu(e.message==='Máy khác vừa sửa'?e.message:'Chưa lên Drive, sẽ thử lại',true);V.loiLuu=e.message;if($('lech').hidden)henD=setTimeout(()=>luuDrive(),30000);return false}};",
 "  return dangLuu=(dangLuu||Promise.resolve()).then(viec)}",
 "// Hai người sửa hai phần khác nhau (ví dụ Trưởng Nhóm sửa kế hoạch, GSAT chụp hình) thì tự gộp, chỉ hỏi khi sửa cùng một chỗ.",
 "// So từng mục với bản lưu chung gần nhất (V.goc). Trả về false nếu trùng chỗ sửa.",
@@ -357,7 +398,7 @@ const HTML_ = [
 "  if(!B||dangMoi||document.hidden||!$('lech').hidden||V.chon||(!ep&&(dangGo()||nghe||V.dangCho)))return;",
 "  if(V.ban)return luuDrive();",
 "  dangMoi=true;const k=khoaB();",
-"  try{const r=await goi('khoiDau',B.da,B.ngay);if(khoaB()===k&&r.bc&&r.ver!==V.ver&&!V.ban&&(ep||!dangGo()))layBan(r)}catch(e){}",
+"  try{const r=await goi('khoiDau',B.da,B.ngay);if(khoaB()===k&&r.bc&&r.ver!==V.ver&&!V.ban&&(ep||!dangGo()))layBan(r)}catch(e){if(e.pin&&khoaB()===k)nhapPin(B.da,B.ngay,e.message)}",
 "  dangMoi=false}",
 "setInterval(()=>lamMoi(),60000);",
 "function baoLech(r){",
@@ -374,15 +415,17 @@ const HTML_ = [
 "  $('dong2').disabled=true;dungNghe();V.seq++;Object.assign(V,{chon:false,ver:0,goc:null,ban:false,truoc:null,khoa:'',tt:'',dangCho:false,xuat:null,luc:'',cau:0});$('lech').hidden=true;",
 "  const m=await db('b|'+da+'|'+ngay);B=m?m.B:moi(da,ngay);if(m){V.ver=m.ver;V.ban=m.ban;V.goc=m.goc||null}",
 "  nhoG('da',da);try{history.replaceState(null,'','?da='+encodeURIComponent(da))}catch(e){}",
-"  $('dong2').disabled=false;V.buoc=B.luuKH?2:1;if(B.luuKH||B.cau.every(c=>c.trim()))V.cau=5;ve();baoLuu('Đang mở từ Drive...');",
+"  $('dong2').disabled=false;V.buoc=B.luuKH?2:1;if(B.luuKH||B.cau.every(c=>c.trim()))V.cau=5;",
+"  if(m)ve();else{V.chon=true;$('bar').hidden=true;document.querySelector('nav').hidden=true;$('f').hidden=true;$('dong2').textContent=da.toUpperCase();$('m').replaceChildren(el('div',{className:'tb',textContent:'Đang mở dự án...'}))}",
+"  baoLuu('Đang mở từ Drive...');",
 "  const k=khoaB();",
-"  try{const r=await goi('khoiDau',da,ngay);if(khoaB()!==k)return;V.duAn=r.duAn;nhoG('ds',JSON.stringify(r.duAn));V.truoc=r.truoc;",
+"  try{const r=await goi('khoiDau',da,ngay);if(khoaB()!==k)return;const cho=!m;if(cho)V.chon=false;V.duAn=r.duAn;nhoG('ds',JSON.stringify(r.duAn));V.truoc=r.truoc;",
 "    if(r.bc&&r.ver!==V.ver){if(V.ban){if(!gop(r))baoLech(r)}else{B=r.bc;V.ver=r.ver;V.goc=JSON.stringify(r.bc);V.buoc=B.luuKH?2:1;V.cau=B.luuKH||B.cau.every(c=>c.trim())?5:0}}",
 "    if(!r.bc&&V.ver&&V.ver!==0){V.ver=0;V.ban=true}",
 "    if(!r.bc&&r.truoc)B.nguoi=B.nguoi||r.truoc.nguoi||''",
 "    B.may=MAY;luuMay();baoLuu();if(V.ban&&$('lech').hidden)doi(1500);",
-"    const a=document.activeElement;if(!a||!/TEXTAREA|INPUT/.test(a.tagName))ve();else veDau();",
-"  }catch(e){baoLuu('Chưa nối được Drive',true);V.loiMo=e.message;ve()}",
+"    if(cho||!dangGo())ve();else veDau();",
+"  }catch(e){if(khoaB()!==k)return;if(e.pin)return nhapPin(da,ngay,pinCua(da)?e.message:'');V.chon=false;baoLuu('Chưa nối được Drive',true);V.loiMo=e.message;ve()}",
 "  taiAnh()}",
 "// Màn chọn dự án: danh sách lấy từ tab DuAn trên Google Sheet",
 "const boDau=x=>x.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();",
@@ -395,6 +438,17 @@ const HTML_ = [
 "  $('m').replaceChildren(el('h2',{textContent:'Bạn báo cáo cho dự án nào?'}),tim,tb,ds);$('f').replaceChildren(...(B?[nut('Quay lại '+B.da.toUpperCase(),()=>{V.chon=false;$('dong2').disabled=false;baoLuu();ve()})]:[]));$('f').hidden=!B;",
 "  try{l=JSON.parse(nhoG('ds'))||[]}catch(e){}if(l.length)hien();",
 "  try{const r=await goi('khoiDau','','');l=r.duAn;nhoG('ds',JSON.stringify(l));if(V.chon)hien()}catch(e){if(!l.length){tb.className='tb d';tb.textContent='Chưa tải được danh sách dự án: '+e.message+'. Bạn kiểm tra mạng rồi mở lại trang.'}}}",
+"// Màn nhập mã PIN: đúng thì máy nhớ, lần sau vào thẳng",
+"function nhapPin(da,ngay,loi){",
+"  dungNghe();V.chon=true;$('dong2').disabled=true;$('dong2').textContent=da.toUpperCase();$('luu').textContent='';$('bar').hidden=true;document.querySelector('nav').hidden=true;$('f').hidden=false;",
+"  const o=el('input',{id:'pin',type:'password',inputMode:'numeric',autocomplete:'off',maxLength:20,style:'font-size:24px;text-align:center;letter-spacing:6px'}),tb=el('div',{className:'tb d',role:'alert',textContent:loi||'',hidden:!loi});",
+"  const mo1=nut('Mở dự án',async()=>{const v=o.value.trim();if(!v)return o.focus();",
+"    mo1.disabled=true;const truocDo=PIN[da];PIN[da]=v;",
+"    try{const r=await goi('khoiDau',da,ngay);if(r.hse){PIN[da]='';nhoG('pin|'+da,'');nhoPin('HSE',v)}else nhoPin(da,v);await mo(da,ngay)}",
+"    catch(e){PIN[da]=truocDo||'';mo1.disabled=false;tb.hidden=false;tb.textContent=e.message;o.select()}},'c');",
+"  o.onkeydown=e=>{if(e.key==='Enter')mo1.click()};",
+"  $('m').replaceChildren(el('h2',{textContent:'Nhập mã PIN dự án'}),el('p',{textContent:'Mỗi dự án có một mã riêng. Bạn hỏi mã ở phòng HSE, chỉ cần nhập một lần trên máy này.'}),el('label',{htmlFor:'pin',textContent:'Mã PIN '+da.toUpperCase()}),o,tb);",
+"  $('f').replaceChildren(nut('Chọn dự án khác',()=>{B=null;chonDA()}),mo1);o.focus()}",
 "$('dong2').onclick=chonDA;",
 "function batDau(){ // có ?da= thì mở đúng dự án; không thì mở dự án dùng lần trước trên máy này",
 "  const u=new URLSearchParams(location.search),da=(CFG&&CFG.da)||u.get('da')||nhoG('da');",
@@ -419,7 +473,7 @@ const HTML_ = [
 "    goi('xepForm',d,n).then(r=>{dang--;if(cu())return;dung();",
 "      if(B.sua)return baoAI('AI xong nhưng không ghi đè phần bạn đã sửa tay.');",
 "      nhan(r.form,d);baoAI('AI xếp xong sau '+((Date.now()-t0)/1000).toFixed(1).replace('.',',')+' giây.')},",
-"    e=>{dang--;if(cu())return;if(lan<LAN_MAX&&!/GEMINI_KEY|chưa nối|cài đặt/.test(e.message))return thu();if(dang)return;",
+"    e=>{dang--;if(cu())return;if(lan<LAN_MAX&&!e.pin&&!/GEMINI_KEY|chưa nối|cài đặt/.test(e.message))return thu();if(dang)return;",
 "      dung();V.khoa='';if(!B.sua&&!het)nguyenLoi(d);baoAI('AI chưa dùng được: '+e.message+'. Lời bạn kể đã vào kế hoạch, bạn sửa rồi làm tiếp được.',true)})};",
 "  thu()}",
 "const chu=x=>{x=typeof x==='string'?x.trim():'';return x.charAt(0).toUpperCase()+x.slice(1)};",

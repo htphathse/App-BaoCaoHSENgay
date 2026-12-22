@@ -81,13 +81,16 @@ const mnMoi=()=>({ten:'',ruiRo:'',bienPhap:''}),tatMN=()=>B.hm.flatMap(h=>h.moiN
 // Bản nháp trên máy: IndexedDB (chứa được ảnh), hỏng thì chỉ giữ trong bộ nhớ
 const DB=new Promise(r=>{try{const q=indexedDB.open('bchse',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
 async function db(k,v){const d=await DB;if(!d)return null;return new Promise(r=>{const t=d.transaction('k',v===undefined?'readonly':'readwrite').objectStore('k'),q=v===undefined?t.get(k):t.put(v,k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
-const khoaB=()=>B.da+'|'+B.ngay;
+const khoaB=()=>B?B.da+'|'+B.ngay:'';
 
 // ===== Gọi máy chủ: trong Apps Script hoặc qua API =====
-function goi(ham,...ts){return new Promise((ok,loi)=>{
-  if(window.google&&google.script&&google.script.run)return google.script.run.withSuccessHandler(ok).withFailureHandler(e=>loi(new Error(String(e.message||e).replace(/^Error: /,''))))[ham](...ts);
-  if(!API)return loi(new Error('Trang chưa nối máy chủ'));
-  fetch(API,{method:'POST',body:JSON.stringify({ham,ts})}).then(r=>r.json()).then(o=>o.ok?ok(o.kq):loi(new Error(o.loi)),()=>loi(new Error('Mất kết nối')))})}
+const PIN={};// mã PIN nhớ trên máy: theo dự án, hoặc 'HSE' mở mọi dự án
+const pinCua=da=>PIN[da]||nhoG('pin|'+da)||PIN.HSE||nhoG('pin|HSE')||'',nhoPin=(k,v)=>{PIN[k]=v;nhoG('pin|'+k,v)};
+async function goi(ham,...ts){
+  const da=ham==='xepForm'?B.da:ts[0],q={ham,ts,da,pin:da?pinCua(da):''};let o;
+  if(window.google&&google.script&&google.script.run)o=await new Promise((ok,loi)=>google.script.run.withSuccessHandler(ok).withFailureHandler(e=>loi(new Error(String(e.message||e).replace(/^Error: /,'')))).goiApi(q));
+  else{if(!API)throw new Error('Trang chưa nối máy chủ');try{o=await (await fetch(API,{method:'POST',body:JSON.stringify(q)})).json()}catch(e){throw new Error('Mất kết nối')}}
+  if(o.ok)return o.kq;const e=new Error(o.loi);e.pin=o.ma==='PIN';throw e}
 
 // ===== Lưu: máy trước (ngay), Drive sau (gộp vài giây) =====
 let henM,henD,dangLuu=null;
@@ -105,7 +108,8 @@ function luuDrive(anhBC){ // chạy lần lượt, không để 2 lần lưu ch�
       if(khoaB()!==k)return;
       if(r.lech){baoLech(r);throw new Error('Máy khác vừa sửa')}
       V.ver=r.ver;V.goc=goiDi;V.luc=r.luc;if(r.xuatDau)B.xuatDau=r.xuatDau;V.ban=JSON.stringify({...B,xuatDau:0})!==JSON.stringify({...JSON.parse(goiDi),xuatDau:0});luuMay();if(loiAnh&&!anhBC)throw loiAnh;baoLuu();if(V.ban||loiAnh)doi();return true;
-    }catch(e){baoLuu(e.message==='Máy khác vừa sửa'?e.message:'Chưa lên Drive, sẽ thử lại',true);V.loiLuu=e.message;if($('lech').hidden)henD=setTimeout(()=>luuDrive(),30000);return false}};
+    }catch(e){if(e.pin&&khoaB()===k){V.loiLuu=e.message;luuMay();nhapPin(B.da,B.ngay,e.message);return false}
+    baoLuu(e.message==='Máy khác vừa sửa'?e.message:'Chưa lên Drive, sẽ thử lại',true);V.loiLuu=e.message;if($('lech').hidden)henD=setTimeout(()=>luuDrive(),30000);return false}};
   return dangLuu=(dangLuu||Promise.resolve()).then(viec)}
 // Hai người sửa hai phần khác nhau (ví dụ Trưởng Nhóm sửa kế hoạch, GSAT chụp hình) thì tự gộp, chỉ hỏi khi sửa cùng một chỗ.
 // So từng mục với bản lưu chung gần nhất (V.goc). Trả về false nếu trùng chỗ sửa.
@@ -131,7 +135,7 @@ async function lamMoi(ep){
   if(!B||dangMoi||document.hidden||!$('lech').hidden||V.chon||(!ep&&(dangGo()||nghe||V.dangCho)))return;
   if(V.ban)return luuDrive();
   dangMoi=true;const k=khoaB();
-  try{const r=await goi('khoiDau',B.da,B.ngay);if(khoaB()===k&&r.bc&&r.ver!==V.ver&&!V.ban&&(ep||!dangGo()))layBan(r)}catch(e){}
+  try{const r=await goi('khoiDau',B.da,B.ngay);if(khoaB()===k&&r.bc&&r.ver!==V.ver&&!V.ban&&(ep||!dangGo()))layBan(r)}catch(e){if(e.pin&&khoaB()===k)nhapPin(B.da,B.ngay,e.message)}
   dangMoi=false}
 setInterval(()=>lamMoi(),60000);
 function baoLech(r){
@@ -148,15 +152,17 @@ async function mo(da,ngay){
   $('dong2').disabled=true;dungNghe();V.seq++;Object.assign(V,{chon:false,ver:0,goc:null,ban:false,truoc:null,khoa:'',tt:'',dangCho:false,xuat:null,luc:'',cau:0});$('lech').hidden=true;
   const m=await db('b|'+da+'|'+ngay);B=m?m.B:moi(da,ngay);if(m){V.ver=m.ver;V.ban=m.ban;V.goc=m.goc||null}
   nhoG('da',da);try{history.replaceState(null,'','?da='+encodeURIComponent(da))}catch(e){}
-  $('dong2').disabled=false;V.buoc=B.luuKH?2:1;if(B.luuKH||B.cau.every(c=>c.trim()))V.cau=5;ve();baoLuu('Đang mở từ Drive...');
+  $('dong2').disabled=false;V.buoc=B.luuKH?2:1;if(B.luuKH||B.cau.every(c=>c.trim()))V.cau=5;
+  if(m)ve();else{V.chon=true;$('bar').hidden=true;document.querySelector('nav').hidden=true;$('f').hidden=true;$('dong2').textContent=da.toUpperCase();$('m').replaceChildren(el('div',{className:'tb',textContent:'Đang mở dự án...'}))}
+  baoLuu('Đang mở từ Drive...');
   const k=khoaB();
-  try{const r=await goi('khoiDau',da,ngay);if(khoaB()!==k)return;V.duAn=r.duAn;nhoG('ds',JSON.stringify(r.duAn));V.truoc=r.truoc;
+  try{const r=await goi('khoiDau',da,ngay);if(khoaB()!==k)return;const cho=!m;if(cho)V.chon=false;V.duAn=r.duAn;nhoG('ds',JSON.stringify(r.duAn));V.truoc=r.truoc;
     if(r.bc&&r.ver!==V.ver){if(V.ban){if(!gop(r))baoLech(r)}else{B=r.bc;V.ver=r.ver;V.goc=JSON.stringify(r.bc);V.buoc=B.luuKH?2:1;V.cau=B.luuKH||B.cau.every(c=>c.trim())?5:0}}
     if(!r.bc&&V.ver&&V.ver!==0){V.ver=0;V.ban=true}
     if(!r.bc&&r.truoc)B.nguoi=B.nguoi||r.truoc.nguoi||''
     B.may=MAY;luuMay();baoLuu();if(V.ban&&$('lech').hidden)doi(1500);
-    const a=document.activeElement;if(!a||!/TEXTAREA|INPUT/.test(a.tagName))ve();else veDau();
-  }catch(e){baoLuu('Chưa nối được Drive',true);V.loiMo=e.message;ve()}
+    if(cho||!dangGo())ve();else veDau();
+  }catch(e){if(khoaB()!==k)return;if(e.pin)return nhapPin(da,ngay,pinCua(da)?e.message:'');V.chon=false;baoLuu('Chưa nối được Drive',true);V.loiMo=e.message;ve()}
   taiAnh()}
 // Màn chọn dự án: danh sách lấy từ tab DuAn trên Google Sheet
 const boDau=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
@@ -169,6 +175,17 @@ async function chonDA(){
   $('m').replaceChildren(el('h2',{textContent:'Bạn báo cáo cho dự án nào?'}),tim,tb,ds);$('f').replaceChildren(...(B?[nut('Quay lại '+B.da.toUpperCase(),()=>{V.chon=false;$('dong2').disabled=false;baoLuu();ve()})]:[]));$('f').hidden=!B;
   try{l=JSON.parse(nhoG('ds'))||[]}catch(e){}if(l.length)hien();
   try{const r=await goi('khoiDau','','');l=r.duAn;nhoG('ds',JSON.stringify(l));if(V.chon)hien()}catch(e){if(!l.length){tb.className='tb d';tb.textContent='Chưa tải được danh sách dự án: '+e.message+'. Bạn kiểm tra mạng rồi mở lại trang.'}}}
+// Màn nhập mã PIN: đúng thì máy nhớ, lần sau vào thẳng
+function nhapPin(da,ngay,loi){
+  dungNghe();V.chon=true;$('dong2').disabled=true;$('dong2').textContent=da.toUpperCase();$('luu').textContent='';$('bar').hidden=true;document.querySelector('nav').hidden=true;$('f').hidden=false;
+  const o=el('input',{id:'pin',type:'password',inputMode:'numeric',autocomplete:'off',maxLength:20,style:'font-size:24px;text-align:center;letter-spacing:6px'}),tb=el('div',{className:'tb d',role:'alert',textContent:loi||'',hidden:!loi});
+  const mo1=nut('Mở dự án',async()=>{const v=o.value.trim();if(!v)return o.focus();
+    mo1.disabled=true;const truocDo=PIN[da];PIN[da]=v;
+    try{const r=await goi('khoiDau',da,ngay);if(r.hse){PIN[da]='';nhoG('pin|'+da,'');nhoPin('HSE',v)}else nhoPin(da,v);await mo(da,ngay)}
+    catch(e){PIN[da]=truocDo||'';mo1.disabled=false;tb.hidden=false;tb.textContent=e.message;o.select()}},'c');
+  o.onkeydown=e=>{if(e.key==='Enter')mo1.click()};
+  $('m').replaceChildren(el('h2',{textContent:'Nhập mã PIN dự án'}),el('p',{textContent:'Mỗi dự án có một mã riêng. Bạn hỏi mã ở phòng HSE, chỉ cần nhập một lần trên máy này.'}),el('label',{htmlFor:'pin',textContent:'Mã PIN '+da.toUpperCase()}),o,tb);
+  $('f').replaceChildren(nut('Chọn dự án khác',()=>{B=null;chonDA()}),mo1);o.focus()}
 $('dong2').onclick=chonDA;
 function batDau(){ // có ?da= thì mở đúng dự án; không thì mở dự án dùng lần trước trên máy này
   const u=new URLSearchParams(location.search),da=(CFG&&CFG.da)||u.get('da')||nhoG('da');
@@ -193,7 +210,7 @@ function xep(ep){
     goi('xepForm',d,n).then(r=>{dang--;if(cu())return;dung();
       if(B.sua)return baoAI('AI xong nhưng không ghi đè phần bạn đã sửa tay.');
       nhan(r.form,d);baoAI('AI xếp xong sau '+((Date.now()-t0)/1000).toFixed(1).replace('.',',')+' giây.')},
-    e=>{dang--;if(cu())return;if(lan<LAN_MAX&&!/GEMINI_KEY|chưa nối|cài đặt/.test(e.message))return thu();if(dang)return;
+    e=>{dang--;if(cu())return;if(lan<LAN_MAX&&!e.pin&&!/GEMINI_KEY|chưa nối|cài đặt/.test(e.message))return thu();if(dang)return;
       dung();V.khoa='';if(!B.sua&&!het)nguyenLoi(d);baoAI('AI chưa dùng được: '+e.message+'. Lời bạn kể đã vào kế hoạch, bạn sửa rồi làm tiếp được.',true)})};
   thu()}
 const chu=x=>{x=typeof x==='string'?x.trim():'';return x.charAt(0).toUpperCase()+x.slice(1)};
