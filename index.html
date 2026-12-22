@@ -264,22 +264,31 @@ const o=(nhan,obj,k,opt)=>{opt=opt||{};const id='o'+ma(),t=el(opt.dai?'textarea'
   t.oninput=()=>{obj[k]=t.value;t.className='';if(opt.vang)B.sua=true;doi()};if(opt.sau)t.onchange=opt.sau;return el('div',{},el('label',{htmlFor:id,textContent:nhan}),t)};
 
 function veNhacMN(){const e=$('nhacmn');if(!e)return;const ds=tatMN().filter(x=>x.m.ten);e.replaceChildren(...(ds.length?[el('b',{textContent:'Mối nguy bạn vừa nêu:'}),el('ul',{style:'margin:4px 0 0;padding-left:20px'},...ds.map(x=>el('li',{textContent:x.m.ten})))]:[]));e.hidden=!ds.length}
+// Phải trả lời xong câu đang mở mới qua câu sau. Trả về lời nhắc, rỗng là đủ.
+function thieuCau(i){
+  const c=B.cau[i].trim();
+  if(i===0&&!B.nguoi.trim())return 'Bạn ghi tên Trưởng Nhóm An Toàn trước nhé.';
+  if(tach(c).join('').length<3)return i===4?'Bạn trả lời câu này trước nhé. Không có gì khác thì ghi "Không có".':'Bạn trả lời câu này xong rồi mới qua câu tiếp theo nhé.';
+  if(i===0&&!/\d/.test(c)&&!tach(c).some(w=>SO[w]||/^(tram|chuc|nghin|ngan)$/.test(w)))return 'Bạn nêu rõ tổng số người hôm nay, ví dụ: 71 người.';
+  return ''}
+function quaCau(){const i=V.cau,l=thieuCau(i);if(l){const e=$('nhac');e.textContent=l;e.hidden=false;(i===0&&!B.nguoi.trim()?document.querySelector('.g2 input'):$('tl')).focus();e.scrollIntoView({block:'center'});return}
+  dungNghe();henXep(50);V.cau++;ve();scrollTo(0,0)}
 function veB1(){
   if(V.cau===5)return veKH();
   const i=V.cau,ta=el('textarea',{id:'tl',value:B.cau[i],placeholder:GOI[i],ariaLabel:CAU[i],style:'min-height:110px'});
-  ta.oninput=()=>{B.cau[i]=ta.value;doi();henXep(nghe?1800:3000)};ta.onchange=()=>henXep(100);
+  ta.oninput=()=>{B.cau[i]=ta.value;$('nhac').hidden=true;doi();henXep(nghe?1800:3000)};ta.onchange=()=>henXep(100);
   const mt=el('div',{className:'micn',textContent:micOK()?'Chạm để nói':HD_MIC});
   const khongMic=()=>{mt.textContent='Không mở được micro trong app. '+HD_MIC;ta.focus()};
   const mic=el('button',{type:'button',className:'micr',ariaLabel:'Nói câu trả lời',onclick(){if(!micOK()){ta.focus();return}
     if(batMic(ta,()=>{mic.classList.remove('nghe');mt.textContent='Chạm để nói tiếp';henXep(100)},khongMic)){mic.classList.add('nghe');mt.textContent='Đang nghe... chạm để dừng'}}},svg(MIC,48));
   const t=V.truoc,dau=i?[]:[el('div',{className:'g2'},o('Trưởng Nhóm An Toàn',B,'nguoi',{goi:'Họ tên',sau(){nhoG('nguoi|'+B.da,B.nguoi)}}),(()=>{const x=o('Ngày báo cáo',{n:B.ngay},'n'),n=x.lastChild;n.type='date';n.value=B.ngay;n.oninput=null;n.onchange=()=>n.value&&n.value!==B.ngay&&mo(B.da,n.value);return x})()),
     el('label',{textContent:'Thời tiết'}),el('div',{className:'chip tt5',style:'margin-bottom:16px'},...TIET.map(x=>nut(x,()=>{B.tiet=x;doi();ve()},x===B.tiet?'on':'')))];
-  $('m').replaceChildren(...dau,el('div',{className:'cau',textContent:'Câu '+(i+1)+' trong 5'}),el('h2',{textContent:CAU[i]}),
+  $('m').replaceChildren(...dau,el('div',{className:'cau',textContent:'Câu '+(i+1)+' trong 5'}),el('h2',{textContent:CAU[i]}),el('div',{id:'nhac',className:'tb d',role:'alert',hidden:true}),
     i===3?el('div',{className:'tb',id:'nhacmn'}):'',
-    i===0&&t?el('div',{className:'tb'},'Báo cáo ngày '+dmy(t.ngay)+': ',el('b',{textContent:t.nhanSu+' người, '+(t.mmtb.map(x=>x.ten.toLowerCase()+' '+x.sl).join(', ')||'không có máy móc lớn')}),el('br'),nut('Giữ như hôm trước',()=>{B.nhanSu=t.nhanSu;B.mmtb=t.mmtb.map(x=>({...x}));B.cau[0]='Hôm nay '+t.nhanSu+' người, '+(t.mmtb.map(x=>x.sl+' '+x.ten.toLowerCase()+(x.tt?' ('+x.tt+')':'')).join(', ')||'không có máy móc lớn')+'.';doi();henXep(100);V.cau=1;ve()},'nho'),' Hoặc chỉ nói phần thay đổi.'):'',
+    i===0&&t?el('div',{className:'tb'},'Báo cáo ngày '+dmy(t.ngay)+': ',el('b',{textContent:t.nhanSu+' người, '+(t.mmtb.map(x=>x.ten.toLowerCase()+' '+x.sl).join(', ')||'không có máy móc lớn')}),el('br'),nut('Giữ như hôm trước',()=>{B.nhanSu=t.nhanSu;B.mmtb=t.mmtb.map(x=>({...x}));B.cau[0]='Hôm nay '+t.nhanSu+' người, '+(t.mmtb.map(x=>x.sl+' '+x.ten.toLowerCase()+(x.tt?' ('+x.tt+')':'')).join(', ')||'không có máy móc lớn')+'.';$('tl').value=B.cau[0];doi();quaCau()},'nho'),' Hoặc chỉ nói phần thay đổi.'):'',
     mic,mt,ta,el('div',{id:'tt',className:'tb '+(V.ttLoi?'d':'x'),textContent:V.tt,hidden:!V.tt}),V.loiMo&&!V.duAn.length?el('div',{className:'tb d',textContent:'Chưa nối được Drive: '+V.loiMo+'. Bạn vẫn làm tiếp được, app giữ trên máy.'}):'');
   veNhacMN();
-  $('f').replaceChildren(...[i>0&&nut('Câu trước',()=>{dungNghe();V.cau--;ve()}),nut(i<4?'Câu tiếp theo':'Xem kế hoạch',()=>{dungNghe();henXep(50);V.cau++;ve();scrollTo(0,0)},'c')].filter(Boolean))}
+  $('f').replaceChildren(...[i>0&&nut('Câu trước',()=>{dungNghe();V.cau--;ve()}),nut(i<4?'Câu tiếp theo':'Xem kế hoạch',quaCau,'c')].filter(Boolean))}
 
 function dongMay(x,i){const tag=el('span',{className:'yc',textContent:'YCNN',hidden:!YCNN.test(x.ten)}),n=el('input',{className:'n',type:'number',inputMode:'numeric',min:0,value:x.sl,ariaLabel:'Số lượng'});
   const dat=v=>{x.sl=Math.max(0,Math.round(+v||0));n.value=x.sl;B.sua=true;$('tm').textContent=tongMay();doi()};n.onchange=()=>dat(n.value);
@@ -299,7 +308,8 @@ function veKH(){
     them('Thêm hạng mục',()=>B.hm.push({ten:'',khuVuc:'',doi:'',moiNguy:[mnMoi()]})),
     el('h3',{textContent:'Nội dung khác'}),o('Công tác an toàn chung',B,'chung',{dai:1,vang:1,goi:'Không có'}),o('Khác hôm qua',B,'khac',{dai:1,vang:1,goi:'Không có'}),o('Vấn đề cần PAT phối hợp',B,'vuong',{dai:1,vang:1,goi:'Không có'}),
     el('p',{className:'mo',textContent:'Ô vàng: AI dùng chữ khác lời bạn kể hoặc tự gợi ý (như Rủi ro), bạn đọc lại giúp.'}),el('div',{className:'nutanh'},nut('Sửa lời kể',()=>{V.cau=0;ve();scrollTo(0,0)},'nho'),nut('Xếp lại bằng AI',()=>xep(true),'nho')));
-  $('f').replaceChildren(nut(B.luuKH?'Tiếp: Chụp hình':'Lưu kế hoạch',()=>{if(!tatMN().length&&!B.hm.length){baoAI('Kế hoạch chưa có hạng mục nào.',true);scrollTo(0,0);return}if(!B.luuKH)B.luuKH=hm(new Date());doi();sang(2)},'c'))}
+  $('f').replaceChildren(nut(B.luuKH?'Tiếp: Chụp hình':'Lưu kế hoạch',()=>{const c=B.luuKH?-1:B.cau.findIndex((x,i)=>thieuCau(i));if(c>=0){V.cau=c;ve();return quaCau()}
+    if(!tatMN().length&&!B.hm.length){baoAI('Kế hoạch chưa có hạng mục nào.',true);scrollTo(0,0);return}if(!B.luuKH)B.luuKH=hm(new Date());doi();sang(2)},'c'))}
 
 // ---- Bước 2: chụp hình các khu vực thi công theo kế hoạch ----
 const tenKV=h=>h.khuVuc.trim()||h.ten.trim();
@@ -316,14 +326,14 @@ const khungAnh=ds=>el('div',{className:'ds'},...ds.map(a=>el('figure',{},el('img
   el('figcaption',{className:a.gio&&a.gio.slice(0,10)===B.ngay?'':'do',textContent:!a.gio?'Không có giờ chụp':a.gio.slice(0,10)===B.ngay?a.gio.slice(11):'Ngày '+dmy(a.gio.slice(0,10))}))));
 const tenGS=()=>(B.gsat||'').trim();
 function veB2(){
-  const ks=khuVuc(),le=anhLe(),gs={ten:B.gsat||nhoG('gsat|'+B.da)||(V.truoc&&V.truoc.gsat)||''},oGS=o('Giám sát An toàn',gs,'ten',{goi:'Họ tên',sau(){nhoG('gsat|'+B.da,gs.ten.trim())}}),iGS=oGS.lastChild;
+  const ks=B.luuKH?khuVuc():[],le=B.luuKH?anhLe():[],gs={ten:B.gsat||nhoG('gsat|'+B.da)||(V.truoc&&V.truoc.gsat)||''},oGS=o('Giám sát An toàn',gs,'ten',{goi:'Họ tên',sau(){nhoG('gsat|'+B.da,gs.ten.trim())}}),iGS=oGS.lastChild;
   iGS.oninput=()=>{gs.ten=B.gsat=iGS.value;doi()};V.gsGoi=gs.ten;
   $('m').replaceChildren(el('div',{className:'tb x',style:'display:flex;align-items:center;gap:8px;margin-top:0'},B.luuKH?'Kế hoạch đã lưu lúc '+B.luuKH:'Kế hoạch chưa lưu',(()=>{const b=nut('Xem lại',()=>sang(1),'nho');b.style.margin='0 0 0 auto';return b})()),
     el('h2',{textContent:'Chụp hình khu vực thi công'}),oGS,ks.length?el('p',{className:'mo',textContent:'Đã có ảnh '+ks.filter(k=>k.anh.length).length+' trong '+ks.length+' khu vực theo kế hoạch.'}):el('div',{className:'tb d',textContent:B.luuKH?'Kế hoạch chưa có khu vực nào. Trưởng Nhóm An Toàn bấm "Xem lại" để thêm hạng mục và khu vực.':'Trưởng Nhóm An Toàn chưa lưu kế hoạch hôm nay. Khi có kế hoạch, các khu vực cần chụp sẽ hiện ở đây.'}),
     ks.length?'':nut('Kiểm tra lại',()=>lamMoi(true),'nho'),
     ...ks.map(k=>el('div',{className:'kt'+(k.anh.length?' co':'')},el('b',{textContent:k.ten}),...k.viec.map(v=>el('p',{textContent:v})),khungAnh(k.anh),nutAnh(k.ten))),
     ...(le.length?[el('div',{className:'tb v'},el('b',{textContent:'Ảnh thuộc khu vực không còn trong kế hoạch'}),khungAnh(le),...(ks.length?['Chuyển sang khu vực:',el('br'),...ks.map(k=>nut(k.ten,()=>{le.forEach(a=>{a.kv=k.ten});doi();ve()},'nho'))]:[]))]:[]));
-  $('f').replaceChildren(nut('Tiếp: Xuất báo cáo',()=>sang(3),'c'))}
+  $('f').replaceChildren(B.luuKH?nut('Tiếp: Xuất báo cáo',()=>sang(3),'c'):nut('Về Bước 1: Lập kế hoạch',()=>sang(1),'c'))}
 async function gioChup(f){
   try{const b=new DataView(await f.slice(0,262144).arrayBuffer());if(b.getUint16(0)!==0xFFD8)return null;
     let p=2;while(p+4<b.byteLength){const m=b.getUint16(p),n=b.getUint16(p+2);if(m===0xFFE1&&b.getUint32(p+4)===0x45786966){
@@ -345,7 +355,7 @@ async function nhanAnh(inp,chup){
 $('fChup').onchange=e=>nhanAnh(e.target,true);$('fChon').onchange=e=>nhanAnh(e.target,false);
 
 // ---- Bước 3 ----
-function thieu(){const t=[];if(!B.nguoi.trim())t.push('tên Trưởng Nhóm An Toàn (Bước 1, bấm Sửa lời kể)');if(!B.nhanSu)t.push('tổng nhân sự');if(!B.hm.some(h=>h.ten.trim()))t.push('ít nhất 1 hạng mục');return t}
+function thieu(){const t=[];if(!B.luuKH)t.push('kế hoạch chưa lưu (Bước 1)');if(!B.nguoi.trim())t.push('tên Trưởng Nhóm An Toàn (Bước 1, bấm Sửa lời kể)');if(!B.nhanSu)t.push('tổng nhân sự');if(!B.hm.some(h=>h.ten.trim()))t.push('ít nhất 1 hạng mục');return t}
 function luuY(){const n=[],bp=tatMN().filter(x=>!x.m.bienPhap.trim()).map(x=>x.m.ten),ca=khuVuc().filter(k=>!k.anh.length).map(k=>k.ten);
   if(V.dangCho)n.push('AI chưa xếp xong lời kể mới nhất');if(bp.length)n.push('Chưa có biện pháp: '+bp.join('; '));
   B.hm.filter(h=>h.ten.trim()&&!h.moiNguy.some(m=>m.ten.trim())).forEach(h=>n.push('Chưa nêu mối nguy: '+h.ten));
