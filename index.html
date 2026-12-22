@@ -65,8 +65,8 @@ textarea{resize:vertical;min-height:52px;field-sizing:content}
 const CFG="%%CAUHINH%%";
 const API='https://script.google.com/macros/s/AKfycbydJd5wHlR2e6wR9Urw_5wJJmCqhOAwgZRmeJmW1sUJj1RV-6iJGEtEj4TqOL-qu6s3Sw/exec'; // để trống khi chạy trong Apps Script; đặt link /exec khi giao diện nằm ở nơi khác
 const $=id=>document.getElementById(id);
-const CAU=['Hôm nay có tổng bao nhiêu người? Có những máy móc nào đang ở công trường?','Hôm nay làm gì, ở đâu, NTP/ĐTC nào thực hiện?','Các mối nguy cần kiểm soát là gì?','Biện pháp kiểm soát của dự án là gì?','Có gì khác hôm qua, cần PAT hỗ trợ gì?'];
-const GOI=['Ví dụ: 71 người, một cẩu tháp, hai xe lu, một xe đào. Chỉ kể máy móc lớn.','Kể hết các công việc trong ngày, chưa cần nói nguy hiểm. Ví dụ: NTP Điền Thịnh Phát lắp cốp pha sàn hầm B1; ĐTC cơ giới lu đường cổng số 1; NTP điện đi ống tầng 3.','Kể từng mối nguy của các công việc ở câu 2. Ví dụ: mép sàn trục A chưa có lan can; xe lu lùi gần người đi bộ; dây điện nằm dưới nước.','Nói biện pháp cho từng mối nguy.','Không có gì thì nói "không có".'];
+const CAU=['Hôm nay có tổng bao nhiêu người? Có những máy móc nào đang ở công trường?','Hôm nay ở vị trí nào, NTP/ĐTC nào, thực hiện công việc gì?','Các mối nguy cần kiểm soát là gì?','Biện pháp kiểm soát của dự án là gì?','Có gì khác hôm qua, cần PAT hỗ trợ gì?'];
+const GOI=['Ví dụ: 71 người, một cẩu tháp, hai xe lu, một xe đào. Chỉ kể máy móc lớn.','Kể hết các công việc trong ngày, chưa cần nói nguy hiểm. Ví dụ: Hầm B1, NTP Điền Thịnh Phát, lắp cốp pha sàn. Cổng số 1, ĐTC cơ giới, lu đường. Tầng 3, NTP điện, đi ống.','Kể từng mối nguy của các công việc ở câu 2. Ví dụ: mép sàn trục A chưa có lan can; xe lu lùi gần người đi bộ; dây điện nằm dưới nước.','Nói biện pháp cho từng mối nguy.','Không có gì thì nói "không có".'];
 const TIET=['Nắng','Nhiều mây','Mưa nhỏ','Mưa lớn','Gió mạnh'],YCNN=/cẩu|cần trục|cầu trục|cổng trục|vận thăng|ép cọc|đóng cọc|khoan cọc|sàn treo/i;
 const p2=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),hm=d=>p2(d.getHours())+':'+p2(d.getMinutes()),dmy=s=>s.split('-').reverse().join('/');
 const THU=['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'],ma=()=>(Math.random().toString(36).slice(2)+'000000').slice(0,8);
@@ -303,7 +303,7 @@ function ve(){if(!B||V.chon)return;$('bar').hidden=false;document.querySelector(
 const o=(nhan,obj,k,opt)=>{opt=opt||{};const id='o'+ma(),t=el(opt.dai?'textarea':'input',{id,value:obj[k]||'',placeholder:opt.goi||'Chưa nêu'});if(opt.vang&&t.value.trim()&&lech(t.value))t.className='kiem';
   t.oninput=()=>{obj[k]=t.value;t.className='';if(opt.vang)B.sua=true;doi()};if(opt.sau)t.onchange=opt.sau;return el('div',{},el('label',{htmlFor:id,textContent:nhan}),t)};
 
-function veNhacMN(){const e=$('nhacmn');if(!e)return;const viec=V.cau===2,ds=viec?B.hm.filter(h=>h.ten.trim()).map(h=>({m:{ten:h.ten+(h.khuVuc?' ('+h.khuVuc+')':'')}})):tatMN().filter(x=>x.m.ten);e.replaceChildren(...(ds.length?[el('b',{textContent:viec?'Các công việc hôm nay:':'Mối nguy bạn vừa nêu:'}),el('ul',{style:'margin:4px 0 0;padding-left:20px'},...ds.map(x=>el('li',{textContent:x.m.ten})))]:[]));e.hidden=!ds.length}
+function veNhacMN(){const e=$('nhacmn');if(!e)return;const viec=V.cau===2,ds=viec?B.hm.filter(h=>h.ten.trim()).map(h=>({m:{ten:[h.khuVuc,h.doi,h.ten].map(s=>s.trim()).filter(Boolean).join(', ')}})):tatMN().filter(x=>x.m.ten);e.replaceChildren(...(ds.length?[el('b',{textContent:viec?'Các công việc hôm nay:':'Mối nguy bạn vừa nêu:'}),el('ul',{style:'margin:4px 0 0;padding-left:20px'},...ds.map(x=>el('li',{textContent:x.m.ten})))]:[]));e.hidden=!ds.length}
 // Phải trả lời xong câu đang mở mới qua câu sau. Trả về lời nhắc, rỗng là đủ.
 function thieuCau(i){
   const c=B.cau[i].trim();
@@ -312,7 +312,7 @@ function thieuCau(i){
   if(i===0&&!/\d/.test(c)&&!tach(c).some(w=>SO[w]||/^(tram|chuc|nghin|ngan)$/.test(w)))return 'Bạn nêu rõ tổng số người hôm nay, ví dụ: 71 người.';
   // Câu 1 hỏi hai ý: phải nêu cả máy móc (hoặc nói không có, như hôm qua)
   if(i===0&&!CO_MAY.test(c.normalize('NFC')))return 'Còn thiếu máy móc. Bạn kể máy móc đang ở công trường, không có thì ghi "không có máy móc".';
-  if(i>0&&i<4&&c.split(/\s+/).length<[0,4,2,2][i])return ['','Bạn nêu rõ làm gì, ở đâu, NTP/ĐTC nào thực hiện.','Bạn nêu rõ các mối nguy cần kiểm soát.','Bạn nêu rõ biện pháp kiểm soát đang làm.'][i];
+  if(i>0&&i<4&&c.split(/\s+/).length<[0,4,2,2][i])return ['','Bạn nêu rõ vị trí, NTP/ĐTC và công việc.','Bạn nêu rõ các mối nguy cần kiểm soát.','Bạn nêu rõ biện pháp kiểm soát đang làm.'][i];
   return ''}
 const CO_MAY=/xe|máy|cẩu|cần trục|cầu trục|cổng trục|vận thăng|sàn treo|gondola|thiết bị|mmtb|không có|như (hôm|ngày|cũ)|giống (hôm|ngày)|may moc|khong co/i;
 document.addEventListener('input',()=>{if(B&&!V.chon&&V.buoc===1&&V.cau<5)mauNut()});
@@ -348,7 +348,7 @@ function veKH(){
     el('h3',{textContent:'Nhân sự'}),el('div',{className:'so'},el('div',{},el('b',{textContent:'Tổng nhân sự ở dự án'})),el('button',{type:'button',textContent:'−',ariaLabel:'Bớt',onclick:()=>dn(B.nhanSu-1)}),ns,el('button',{type:'button',textContent:'+',ariaLabel:'Thêm',onclick:()=>dn(B.nhanSu+1)})),
     el('h3',{},'MMTB cơ giới và YCNN: ',el('span',{id:'tm',textContent:tongMay()})),...B.mmtb.map(dongMay),them('Thêm máy móc',()=>B.mmtb.push({ten:'',sl:1,tt:''})),
     el('h3',{textContent:'Công việc, mối nguy và biện pháp'}),
-    ...B.hm.map((h,i)=>el('div',{className:'hm'},o('Công việc',h,'ten',{dai:1,vang:1}),el('div',{className:'g2'},o('Khu vực',h,'khuVuc',{vang:1,sau:doiTen(h)}),o('NTP/ĐTC',h,'doi',{vang:1})),
+    ...B.hm.map((h,i)=>el('div',{className:'hm'},el('div',{className:'g2'},o('Vị trí',h,'khuVuc',{vang:1,sau:doiTen(h)}),o('NTP/ĐTC',h,'doi',{vang:1})),o('Công việc',h,'ten',{dai:1,vang:1}),
       ...h.moiNguy.map((m,j)=>el('div',{className:'mn'},o('Mối nguy',m,'ten',{dai:1,vang:1}),o('Rủi ro',m,'ruiRo',{vang:1}),o('Biện pháp kiểm soát',m,'bienPhap',{dai:1,vang:1}),el('p',{className:'mo'}),xoa('Xóa mối nguy',()=>h.moiNguy.splice(j,1)))),
       el('p',{className:'mo'}),them('Thêm mối nguy',()=>h.moiNguy.push(mnMoi())),' ',xoa('Xóa công việc',()=>B.hm.splice(i,1)))),
     them('Thêm công việc',()=>B.hm.push({ten:'',khuVuc:'',doi:'',moiNguy:[]})),
@@ -451,8 +451,8 @@ function veBC(luc,im){
     if(B.mmtb.length){f(700,19);const lw=g.measureText('Máy móc: ').width;f(400,19);const L=ngat(B.mmtb.map(x=>x.ten+(YCNN.test(x.ten)?' [YCNN] ':' ')+x.sl+(x.tt?' ('+x.tt+')':'')).join(', '),w-36-lw);r(M,y,w,L.length*27+16,BG,8);f(700,19);t('Máy móc:',M+18,y+28,NV);f(400,19);L.forEach((s,i)=>t(s,M+18+lw,y+28+i*27,DEN));y+=L.length*27+16}
     // Bảng 1: mọi công việc trong ngày (câu 2). Bảng 2: chỉ việc có mối nguy và biện pháp (câu 3, 4).
     const viec=B.hm.filter(h=>h.ten.trim()||h.moiNguy.some(m=>m.ten.trim()||m.bienPhap.trim()));
-    h2('CÔNG VIỆC THI CÔNG TRONG NGÀY');{const yb=y,D=[.07,.43,.24,.26].map(k=>k*w);r(M,y,w,46,NV);f(700,20);let dx=M;['STT','Công việc','Khu vực','NTP/ĐTC'].forEach((s,i)=>{i?t(s,dx+14,y+31,'#fff'):t(s,dx+D[0]/2,y+31,'#fff','center');dx+=D[i]});y+=46;const yc=y;
-      (viec.length?viec:[{ten:'',khuVuc:'',doi:''}]).forEach((h,n)=>{const O=[h.ten,h.khuVuc,h.doi].map((s,i)=>{s=s.trim();f(!s||!i?600:400,20);return{s,L:ngat(s||'Chưa nêu',D[i+1]-28),b:!s||!i?600:400}}),H=Math.max(...O.map(o=>o.L.length))*28+18;
+    h2('CÔNG VIỆC THI CÔNG TRONG NGÀY');{const yb=y,D=[.07,.24,.26,.43].map(k=>k*w);r(M,y,w,46,NV);f(700,20);let dx=M;['STT','Vị trí','NTP/ĐTC','Công việc'].forEach((s,i)=>{i?t(s,dx+14,y+31,'#fff'):t(s,dx+D[0]/2,y+31,'#fff','center');dx+=D[i]});y+=46;const yc=y;
+      (viec.length?viec:[{ten:'',khuVuc:'',doi:''}]).forEach((h,n)=>{const O=[h.khuVuc,h.doi,h.ten].map((s,i)=>{s=s.trim();f(!s||i===2?600:400,20);return{s,L:ngat(s||'Chưa nêu',D[i+1]-28),b:!s||i===2?600:400}}),H=Math.max(...O.map(o=>o.L.length))*28+18;
         if(n%2)r(M,y,w,H,BG);f(700,20);t(n+1,M+D[0]/2,y+H/2+7,NV,'center');let q=M+D[0];O.forEach((o,i)=>{f(o.b,20);o.L.forEach((l,j)=>t(l,q+14,y+(H-o.L.length*28)/2+21+j*28,o.s?DEN:RD));q+=D[i+1]});y+=H;r(M,y-1,w,1,LN)});
       if(that){g.strokeStyle=LN;g.lineWidth=1;let q=M;D.slice(0,3).forEach(d=>{q+=d;g.beginPath();g.moveTo(q,yc);g.lineTo(q,y);g.stroke()});g.strokeStyle=NV;g.lineWidth=2;g.strokeRect(M+1,yb+1,w-2,y-yb-1)}}
     h2('MỐI NGUY VÀ BIỆN PHÁP KIỂM SOÁT');const y0=y,C=[.34,.22,.44].map(k=>k*w);r(M,y,w,46,NV);f(700,20);let x=M;['Mối nguy','Rủi ro','Biện pháp kiểm soát'].forEach((s,i)=>{t(s,x+14,y+31,'#fff');x+=C[i]});y+=46;
