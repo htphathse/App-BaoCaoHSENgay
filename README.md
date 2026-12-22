@@ -8,7 +8,7 @@ Web app cho dự án lập báo cáo HSE ngày trên điện thoại, xuất th�
 
 ## Các tệp
 
-- `index.html`: giao diện, chạy trên GitHub Pages. Mở với `?da=<tên dự án>`, ví dụ `?da=Genco3`.
+- `index.html`: giao diện, chạy trên GitHub Pages. Một link dùng cho mọi dự án, chọn dự án ngay trong app. Thêm `?da=<tên dự án>` để mở thẳng một dự án.
 - `Code.gs`: máy chủ, dán vào Google Apps Script. Lưu dữ liệu vào Google Sheet, ảnh vào Google Drive và gọi Gemini.
 
 ## Cài máy chủ
